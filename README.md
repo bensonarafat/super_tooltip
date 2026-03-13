@@ -238,6 +238,31 @@ SuperTooltip(
 )
 ```
 
+### Overlay Selection
+
+Control which `Overlay` receives the tooltip entries:
+
+```dart
+SuperTooltip(
+  useRootOverlay: true, // default: insert into the app's root Overlay
+  content: const Text(
+    'I use the global overlay by default.',
+    style: TextStyle(color: Colors.white),
+  ),
+  child: const Icon(Icons.layers),
+)
+```
+
+- `useRootOverlay: true` - Insert into the root/global `Overlay` and keep the tooltip above subsequently presented routes
+- `useRootOverlay: false` - Insert into the nearest local `Overlay` and follow the local route layering
+- Default is `true`, so existing usages may change layering behavior after upgrading
+
+Use `false` when the tooltip must stay scoped to a nested `Overlay`, such as a
+custom overlay region, embedded navigator, or other locally managed floating
+content. In route-based surfaces like dialogs or bottom sheets, `false` allows
+newly presented routes to naturally cover the tooltip instead of forcing the
+tooltip to the global top layer.
+
 ## 🎯 Common Use Cases
 
 ### Auto-Positioning Tooltip
@@ -457,12 +482,13 @@ SuperTooltip(
 
 ### Touch-Through Areas
 
-Allow touches to pass through specific areas:
+Allow touches to pass through specific areas. The builder receives the target
+child's global rect and returns the final pass-through rect:
 
 ```dart
 SuperTooltip(
   controller: _controller,
-  touchThroughArea: Rect.fromLTWH(100, 100, 200, 100),
+  touchThroughAreaBuilder: (area) => area.inflate(12),
   touchThroughAreaShape: ClipAreaShape.rectangle,
   touchThroughAreaCornerRadius: 10.0,
   barrierConfig: const BarrierConfiguration(show: true),
