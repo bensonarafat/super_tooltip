@@ -59,6 +59,7 @@ class SuperTooltip extends StatefulWidget {
     this.touchThroughAreaShape = ClipAreaShape.oval,
     this.touchThroughAreaCornerRadius = 5.0,
     this.overlayDimensions = const EdgeInsets.all(10),
+    this.useRootOverlay = false,
     this.mouseCursor,
     this.onLongPress,
     this.onShow,
@@ -112,6 +113,9 @@ class SuperTooltip extends StatefulWidget {
 
   /// EdgeInsetsGeometry for the overlay.
   final EdgeInsetsGeometry overlayDimensions;
+
+  /// Whether to use rootOverlay for tooltip layout.
+  final bool useRootOverlay;
 
   /// Mouse cursor when hovering over the child.
   final MouseCursor? mouseCursor;
@@ -361,7 +365,10 @@ class _SuperTooltipState extends State<SuperTooltip>
   }
 
   void _createOverlayEntries() {
-    final overlayState = Overlay.of(context);
+    final overlayState = Overlay.of(
+      context,
+      rootOverlay: widget.useRootOverlay,
+    );
     final renderBox = context.findRenderObject() as RenderBox;
     final overlay = overlayState.context.findRenderObject() as RenderBox?;
 
