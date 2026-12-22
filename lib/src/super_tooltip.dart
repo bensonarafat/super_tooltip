@@ -153,6 +153,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   OverlayEntry? _blurEntry;
 
   TooltipDirection _resolvedDirection = TooltipDirection.down;
+  late Color _backgroundColor;
 
   Timer? _showTimer;
   Timer? _hideTimer;
@@ -222,6 +223,27 @@ class _SuperTooltipState extends State<SuperTooltip>
     super.didUpdateWidget(oldWidget);
     _handleControllerUpdate(oldWidget);
     _handleAnimationUpdate(oldWidget);
+    _refreshOverlayEntries();
+  }
+
+  /// Rebuilds the entries of an open tooltip, so that they pick up the new
+  /// content and style. The position is still the one from when it was shown.
+  void _refreshOverlayEntries() {
+    if (_tooltipEntry == null) return;
+
+    // The overlay cannot be marked as needing build during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tooltipEntry == null) return;
+      _updateBackgroundColor();
+      _blurEntry?.markNeedsBuild();
+      _barrierEntry?.markNeedsBuild();
+      _tooltipEntry?.markNeedsBuild();
+    });
+  }
+
+  void _updateBackgroundColor() {
+    _backgroundColor =
+        widget.style.backgroundColor ?? Theme.of(context).cardColor;
   }
 
   void _handleControllerUpdate(SuperTooltip oldWidget) {
@@ -378,8 +400,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       -target.dy + size.height / 2,
     );
 
-    final backgroundColor =
-        widget.style.backgroundColor ?? Theme.of(context).cardColor;
+    _updateBackgroundColor();
 
     final positionData = _calculatePosition(target, overlay);
     _resolvedDirection = positionData.direction;
@@ -394,7 +415,6 @@ class _SuperTooltipState extends State<SuperTooltip>
       animation: animation,
       offsetToTarget: offsetToTarget,
       target: target,
-      backgroundColor: backgroundColor,
       overlay: overlay,
       positionData: positionData,
     );
@@ -456,7 +476,6 @@ class _SuperTooltipState extends State<SuperTooltip>
     required Animation<double> animation,
     required Offset offsetToTarget,
     required Offset target,
-    required Color backgroundColor,
     required RenderBox? overlay,
     required _PositionData positionData,
   }) {
@@ -489,7 +508,7 @@ class _SuperTooltipState extends State<SuperTooltip>
                 child: Stack(
                   fit: StackFit.passthrough,
                   children: [
-                    _buildTooltipBubble(target, backgroundColor, positionData),
+                    _buildTooltipBubble(target, positionData),
                     _buildCloseButton(),
                   ],
                 ),
@@ -501,11 +520,7 @@ class _SuperTooltipState extends State<SuperTooltip>
     );
   }
 
-  Widget _buildTooltipBubble(
-    Offset target,
-    Color backgroundColor,
-    _PositionData positionData,
-  ) {
+  Widget _buildTooltipBubble(Offset target, _PositionData positionData) {
     return Material(
       color: Colors.transparent,
       child: GestureDetector(
@@ -536,7 +551,7 @@ class _SuperTooltipState extends State<SuperTooltip>
           ),
           decoration:
               widget.decorationBuilder?.call(target) ??
-              _buildDefaultDecoration(backgroundColor, target, positionData),
+              _buildDefaultDecoration(target, positionData),
           child: widget.content,
         ),
       ),
@@ -544,12 +559,11 @@ class _SuperTooltipState extends State<SuperTooltip>
   }
 
   Decoration _buildDefaultDecoration(
-    Color backgroundColor,
     Offset target,
     _PositionData positionData,
   ) {
     return ShapeDecoration(
-      color: backgroundColor,
+      color: _backgroundColor,
       shadows: widget.style.hasShadow
           ? widget.style.boxShadows ??
                 [
