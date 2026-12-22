@@ -225,7 +225,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   }
 
   void _handleControllerUpdate(SuperTooltip oldWidget) {
-    if (_controller != widget.controller) {
+    if (oldWidget.controller != widget.controller) {
       _controller.removeListener(_onControllerChanged);
       if (_ownsController) {
         _controller.dispose();
@@ -406,13 +406,16 @@ class _SuperTooltipState extends State<SuperTooltip>
     ]);
   }
 
+  // Callbacks in the overlay entries must read [_controller] when they run
+  // instead of tearing off its methods: the entries are not rebuilt when the
+  // controller is replaced.
   OverlayEntry _createBarrierEntry(Animation<double> animation) {
     return OverlayEntry(
       builder: (context) => FadeTransition(
         opacity: animation,
         child: GestureDetector(
           onTap: widget.interactionConfig.hideOnBarrierTap
-              ? _controller.hideTooltip
+              ? () => _controller.hideTooltip()
               : null,
           onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
               ? (_) => _controller.hideTooltip()
@@ -511,7 +514,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.interactionConfig.hideOnTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -600,7 +603,7 @@ class _SuperTooltipState extends State<SuperTooltip>
             size: _effectiveCloseButtonSize,
             color: _effectiveCloseButtonColor,
           ),
-          onPressed: _controller.hideTooltip,
+          onPressed: () => _controller.hideTooltip(),
         ),
       ),
     );
