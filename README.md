@@ -42,6 +42,28 @@ Now in your Dart code, you can use:
 import 'package:super_tooltip/super_tooltip.dart';
 ```
 
+## Migrating to 3.0.0
+
+Version 3.0.0 uses [`material_ui`](https://pub.dev/packages/material_ui) instead of `package:flutter/material.dart`, and requires Flutter 3.47.0 and Dart 3.13.0 or later. The API of `super_tooltip` itself has not changed.
+
+- **Your app uses `material_ui`:** nothing to do. The tooltip follows your app's theme. A `MaterialUiCompatibilityBridge` that you added only for this package can be removed.
+- **Your app still uses `package:flutter/material.dart`:** the tooltip cannot see your theme, so its default background and text use the default light theme, even in a dark app. Either stay on version 2, set the colors explicitly, or provide a `material_ui` theme above the navigator:
+
+```dart
+import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart' as material_ui;
+
+MaterialApp(
+  theme: ThemeData.light(),
+  darkTheme: ThemeData.dark(),
+  builder: (context, child) => material_ui.Theme(
+    data: material_ui.ThemeData(brightness: Theme.of(context).brightness),
+    child: child!,
+  ),
+  home: const HomePage(),
+);
+```
+
 ## 🚀 Quick Start
 
 ### Basic Usage
