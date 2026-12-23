@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:super_tooltip/src/shape_overlay.dart';
 import 'package:super_tooltip/super_tooltip.dart';
@@ -20,6 +22,7 @@ SuperTooltip _tooltip({
   TooltipDirection direction = TooltipDirection.down,
   TouchThroughAreaBuilder? touchThroughAreaBuilder,
   Rect? touchThroughArea,
+  CloseButtonConfiguration closeButtonConfig = const CloseButtonConfiguration(),
 }) {
   return SuperTooltip(
     controller: controller,
@@ -29,6 +32,7 @@ SuperTooltip _tooltip({
     touchThroughAreaBuilder: touchThroughAreaBuilder,
     // ignore: deprecated_member_use_from_same_package
     touchThroughArea: touchThroughArea,
+    closeButtonConfig: closeButtonConfig,
     content: const Text('Tooltip content'),
     child: const SizedBox(key: _childKey, width: 40, height: 40),
   );
@@ -81,6 +85,79 @@ void main() {
       expect(controller.cancel, returnsNormally);
       expect(controller.isVisible, isFalse);
     });
+  });
+
+  group('close button label', () {
+    Future<Finder> showWithCloseButton(
+      WidgetTester tester, {
+      required bool useRootOverlay,
+    }) async {
+      final controller = SuperTooltipController();
+      await tester.pumpWidget(
+        _app(
+          _tooltip(
+            controller: controller,
+            useRootOverlay: useRootOverlay,
+            closeButtonConfig: const CloseButtonConfiguration(
+              show: true,
+              tooltip: 'Close',
+            ),
+          ),
+        ),
+      );
+      unawaited(controller.showTooltip());
+      await tester.pumpAndSettle();
+      return find.byKey(SuperTooltip.insideCloseButtonKey);
+    }
+
+    for (final useRootOverlay in [false, true]) {
+      group('with useRootOverlay: $useRootOverlay', () {
+        testWidgets('long press does not throw', (tester) async {
+          final button = await showWithCloseButton(
+            tester,
+            useRootOverlay: useRootOverlay,
+          );
+
+          final gesture = await tester.startGesture(tester.getCenter(button));
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull);
+
+          await gesture.up();
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('mouse hover does not throw', (tester) async {
+          final button = await showWithCloseButton(
+            tester,
+            useRootOverlay: useRootOverlay,
+          );
+
+          final mouse = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await mouse.addPointer(location: Offset.zero);
+          addTearDown(mouse.removePointer);
+          await mouse.moveTo(tester.getCenter(button));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('is exposed on the button to screen readers', (
+          tester,
+        ) async {
+          final button = await showWithCloseButton(
+            tester,
+            useRootOverlay: useRootOverlay,
+          );
+
+          final data = tester.getSemantics(button).getSemanticsData();
+          expect(data.tooltip, 'Close');
+          expect(data.hasAction(SemanticsAction.tap), isTrue);
+        });
+      });
+    }
   });
 
   group('gradient', () {

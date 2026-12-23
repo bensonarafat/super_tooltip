@@ -45,6 +45,10 @@ class CloseButtonConfiguration {
   final CloseButtonType type;
   final Color? color;
   final double? size;
+
+  /// Label for the close button, read by screen readers.
+  ///
+  /// It is not shown visually on hover or long press.
   final String? tooltip;
 
   CloseButtonConfiguration copyWith({
