@@ -5,10 +5,10 @@ import 'package:super_tooltip/src/enums.dart';
 @immutable
 class ArrowConfiguration {
   const ArrowConfiguration(
-      {this.length = 20.0,
-      this.baseWidth = 20.0,
+      {this.length = 8.0,
+      this.baseWidth = 16.0,
       this.tipRadius = 0.0,
-      this.tipDistance = 2.0});
+      this.tipDistance = 4.0});
 
   final double length;
   final double baseWidth;
@@ -38,24 +38,28 @@ class CloseButtonConfiguration {
     this.type = CloseButtonType.inside,
     this.color,
     this.size,
+    this.tooltip,
   });
 
   final bool show;
   final CloseButtonType type;
   final Color? color;
   final double? size;
+  final String? tooltip;
 
   CloseButtonConfiguration copyWith({
     bool? show,
     CloseButtonType? type,
     Color? color,
     double? size,
+    String? tooltip,
   }) {
     return CloseButtonConfiguration(
       show: show ?? this.show,
       type: type ?? this.type,
       color: color ?? this.color,
       size: size ?? this.size,
+      tooltip: tooltip ?? this.tooltip,
     );
   }
 }
@@ -107,6 +111,9 @@ class PositionConfiguration {
     this.bottom,
     this.left,
     this.minimumOutsideMargin = 20.0,
+    @Deprecated(
+      'verticalOffset has no effect and will be removed in super_tooltip 3.0.0.',
+    )
     this.verticalOffset = 0.0,
   });
 
@@ -119,6 +126,11 @@ class PositionConfiguration {
   final double? bottom;
   final double? left;
   final double minimumOutsideMargin;
+
+  /// Has no effect on positioning.
+  @Deprecated(
+    'verticalOffset has no effect and will be removed in super_tooltip 3.0.0.',
+  )
   final double verticalOffset;
 
   PositionConfiguration copyWith({
@@ -131,6 +143,9 @@ class PositionConfiguration {
     double? bottom,
     double? left,
     double? minimumOutsideMargin,
+    @Deprecated(
+      'verticalOffset has no effect and will be removed in super_tooltip 3.0.0.',
+    )
     double? verticalOffset,
   }) {
     return PositionConfiguration(
@@ -146,6 +161,7 @@ class PositionConfiguration {
       bottom: bottom ?? this.bottom,
       left: left ?? this.left,
       minimumOutsideMargin: minimumOutsideMargin ?? this.minimumOutsideMargin,
+      // ignore: deprecated_member_use_from_same_package
       verticalOffset: verticalOffset ?? this.verticalOffset,
     );
   }
