@@ -163,7 +163,6 @@ void main() {
             replacement: replacement,
           ),
         );
-        await tester.pump();
         await tester.tapAt(const Offset(5, 5));
         await tester.pumpAndSettle();
 

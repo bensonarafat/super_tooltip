@@ -660,12 +660,14 @@ class _SuperTooltipState extends State<SuperTooltip>
     return globalRect.shift(-overlayOrigin);
   }
 
+  // Callbacks in the layers read [_controller] when they run instead of tearing
+  // off its methods, so that they never reach a controller that was replaced.
   Widget _buildBarrierLayer(Animation<double> animation, Rect? clipRect) {
     return FadeTransition(
       opacity: animation,
       child: GestureDetector(
         onTap: widget.interactionConfig.hideOnBarrierTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -761,7 +763,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.interactionConfig.hideOnTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -857,7 +859,7 @@ class _SuperTooltipState extends State<SuperTooltip>
             size: _effectiveCloseButtonSize,
             color: _effectiveCloseButtonColor,
           ),
-          onPressed: _controller.hideTooltip,
+          onPressed: () => _controller.hideTooltip(),
           tooltip: widget.closeButtonConfig.tooltip,
         ),
       ),
