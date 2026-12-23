@@ -1,3 +1,18 @@
+# [2.1.2] - Unreleased
+- Add `gradient` support to `TooltipStyle` (takes precedence over `backgroundColor`)
+- Add `useRootOverlay` to choose between the nearest `Overlay` (default, `false`) and the root `Overlay` (`true`)
+- Add `touchThroughAreaBuilder`, which receives the target's global rect and returns the pass-through area
+- Tooltips now anchor to the matching edge of the target (top/bottom/left/right) instead of its center
+- Default `ArrowConfiguration` adjusted for edge anchoring (`length: 8`, `baseWidth: 16`, `tipDistance: 4`)
+- Deprecate `touchThroughArea` in favor of `touchThroughAreaBuilder` (removal planned for 3.0.0)
+- Deprecate `PositionConfiguration.verticalOffset`, which never had an effect (removal planned for 3.0.0)
+- Fix tooltip position in nested overlays that don't start at the screen origin
+- Fix stale overlay entries when `useRootOverlay` changes while a tooltip is visible
+- Fix internal controller being recreated on every rebuild when no controller is passed
+- Fix `showTooltip()` before the first layout marking the tooltip as visible without showing it
+- Fix `CurvedAnimation` leak and post-dispose work after show/hide animations
+- Fix `SuperTooltipController.complete()` throwing before any show/hide call
+
 # [2.1.1] - 13.02.2016
 - Update README to use new update 
 - Update example code 

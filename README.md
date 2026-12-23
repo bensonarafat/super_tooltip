@@ -125,6 +125,28 @@ SuperTooltip(
 )
 ```
 
+#### Gradient Background
+
+Use `gradient` instead of a solid `backgroundColor`. When a gradient is set it
+takes precedence over `backgroundColor`:
+
+```dart
+SuperTooltip(
+  style: const TooltipStyle(
+    gradient: LinearGradient(
+      colors: [Colors.purple, Colors.blue],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+  ),
+  content: const Text(
+    'Gradient tooltip',
+    style: TextStyle(color: Colors.white),
+  ),
+  child: const Icon(Icons.palette),
+)
+```
+
 ### PositionConfiguration - Positioning
 
 Control where the tooltip appears:
@@ -245,24 +267,23 @@ Control which `Overlay` receives the tooltip entries:
 
 ```dart
 SuperTooltip(
-  useRootOverlay: true, // default: insert into the app's root Overlay
+  useRootOverlay: true, // default: false (nearest Overlay)
   content: const Text(
-    'I use the global overlay by default.',
+    'I am shown in the root overlay.',
     style: TextStyle(color: Colors.white),
   ),
   child: const Icon(Icons.layers),
 )
 ```
 
+- `useRootOverlay: false` (default) - Insert into the nearest `Overlay` and follow the local route layering
 - `useRootOverlay: true` - Insert into the root/global `Overlay` and keep the tooltip above subsequently presented routes
-- `useRootOverlay: false` - Insert into the nearest local `Overlay` and follow the local route layering
-- Default is `true`, so existing usages may change layering behavior after upgrading
 
-Use `false` when the tooltip must stay scoped to a nested `Overlay`, such as a
-custom overlay region, embedded navigator, or other locally managed floating
-content. In route-based surfaces like dialogs or bottom sheets, `false` allows
-newly presented routes to naturally cover the tooltip instead of forcing the
-tooltip to the global top layer.
+Use `true` when the tooltip must stay on top of everything, even routes pushed
+after it is shown. Keep the default `false` when the tooltip must stay scoped
+to a nested `Overlay`, such as a custom overlay region, embedded navigator, or
+route-based surfaces like dialogs or bottom sheets, so newly presented routes
+naturally cover the tooltip.
 
 ## 🎯 Common Use Cases
 
@@ -497,6 +518,10 @@ SuperTooltip(
   child: const Icon(Icons.lightbulb),
 )
 ```
+
+> **Note:** The fixed `touchThroughArea: Rect` parameter is deprecated and will
+> be removed in 3.0.0. Migrate to `touchThroughAreaBuilder`, e.g.
+> `touchThroughAreaBuilder: (_) => Rect.fromLTWH(100, 100, 200, 100)`.
 
 ## 📱 Mobile-Specific Features
 

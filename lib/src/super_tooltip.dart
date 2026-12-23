@@ -41,7 +41,7 @@ class SuperTooltip extends StatefulWidget {
     Key? key,
     required this.content,
     this.controller,
-    this.useRootOverlay = true,
+    this.useRootOverlay = false,
     this.child,
     this.style = const TooltipStyle(),
     this.arrowConfig = const ArrowConfiguration(),
@@ -58,6 +58,11 @@ class SuperTooltip extends StatefulWidget {
     ),
     this.decorationBuilder,
     this.touchThroughAreaBuilder,
+    @Deprecated(
+      'Use touchThroughAreaBuilder instead. '
+      'This parameter will be removed in super_tooltip 3.0.0.',
+    )
+    this.touchThroughArea,
     this.touchThroughAreaShape = ClipAreaShape.oval,
     this.touchThroughAreaCornerRadius = 5.0,
     this.overlayDimensions = const EdgeInsets.all(10),
@@ -75,8 +80,11 @@ class SuperTooltip extends StatefulWidget {
 
   /// Whether to insert tooltip entries into the root [Overlay].
   ///
-  /// When true, the tooltip is shown in the app's root overlay instead of the
-  /// nearest local overlay.
+  /// When `true`, the tooltip is shown in the app's root overlay and stays
+  /// above routes that are presented afterwards (dialogs, bottom sheets...).
+  ///
+  /// When `false` (the default), the tooltip is shown in the nearest
+  /// [Overlay] and follows the local route layering.
   final bool useRootOverlay;
 
   /// The target widget to which the tooltip is attached.
@@ -112,6 +120,16 @@ class SuperTooltip extends StatefulWidget {
   /// Builder that receives the target child's global rect and returns the
   /// touch-through area for the barrier.
   final TouchThroughAreaBuilder? touchThroughAreaBuilder;
+
+  /// Rectangular area (in the overlay's coordinate space) that allows touch
+  /// events to pass through the barrier.
+  ///
+  /// Ignored when [touchThroughAreaBuilder] is provided.
+  @Deprecated(
+    'Use touchThroughAreaBuilder instead. '
+    'This parameter will be removed in super_tooltip 3.0.0.',
+  )
+  final Rect? touchThroughArea;
 
   /// Shape of the touch-through area.
   final ClipAreaShape touchThroughAreaShape;
@@ -155,6 +173,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   final LayerLink _layerLink = LayerLink();
   final OverlayPortalController _portalController = OverlayPortalController();
   late AnimationController _animationController;
+  late CurvedAnimation _animation;
   late SuperTooltipController _controller;
   bool _ownsController = false;
 
@@ -223,6 +242,10 @@ class _SuperTooltipState extends State<SuperTooltip>
       reverseDuration: widget.animationConfig.fadeOutDuration,
       vsync: this,
     );
+    _animation = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.fastOutSlowIn,
+    );
   }
 
   @override
@@ -230,10 +253,51 @@ class _SuperTooltipState extends State<SuperTooltip>
     super.didUpdateWidget(oldWidget);
     _handleControllerUpdate(oldWidget);
     _handleAnimationUpdate(oldWidget);
+    _handleOverlayModeUpdate(oldWidget);
   }
 
+  /// Moves a visible tooltip to the new presentation mode when
+  /// [SuperTooltip.useRootOverlay] changes, so no stale entries are left
+  /// behind in the previous overlay.
+  void _handleOverlayModeUpdate(SuperTooltip oldWidget) {
+    if (oldWidget.useRootOverlay == widget.useRootOverlay) return;
+
+    final wasPresented = _tooltipEntry != null || _portalController.isShowing;
+    if (!wasPresented) return;
+
+    if (oldWidget.useRootOverlay) {
+      // root entries -> local OverlayPortal. Removing entries is build-safe;
+      // OverlayPortalController.show() is not, so it waits for the frame end.
+      _removeEntries();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_shouldStayPresented(useRootOverlay: false)) return;
+        _portalController.show();
+      });
+    } else {
+      // local OverlayPortal -> root entries. Inserting into the root overlay
+      // (and hiding the portal) must also wait until the build phase is over.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_portalController.isShowing) {
+          _portalController.hide();
+        }
+        if (_shouldStayPresented(useRootOverlay: true) &&
+            _tooltipEntry == null) {
+          _createOverlayEntries();
+        }
+      });
+    }
+  }
+
+  /// Whether a deferred mode switch should still present the tooltip: the
+  /// mode must not have changed again and it must not be hidden meanwhile.
+  bool _shouldStayPresented({required bool useRootOverlay}) =>
+      widget.useRootOverlay == useRootOverlay &&
+      !_animationController.isDismissed &&
+      _animationController.status != AnimationStatus.reverse;
+
   void _handleControllerUpdate(SuperTooltip oldWidget) {
-    if (_controller != widget.controller) {
+    if (oldWidget.controller != widget.controller) {
       _controller.removeListener(_onControllerChanged);
       if (_ownsController) {
         _controller.dispose();
@@ -261,6 +325,7 @@ class _SuperTooltipState extends State<SuperTooltip>
     if (_ownsController) {
       _controller.dispose();
     }
+    _animation.dispose();
     _animationController.dispose();
     super.dispose();
   }
@@ -294,10 +359,8 @@ class _SuperTooltipState extends State<SuperTooltip>
       ),
     );
 
-    if (widget.useRootOverlay) {
-      return anchoredChild;
-    }
-
+    // The OverlayPortal is always part of the tree (it simply stays hidden in
+    // root-overlay mode) so toggling useRootOverlay never remounts the child.
     return OverlayPortal(
       controller: _portalController,
       overlayChildBuilder: _buildPortalOverlayChild,
@@ -361,12 +424,26 @@ class _SuperTooltipState extends State<SuperTooltip>
 
     _showTimer?.cancel();
     if (widget.useRootOverlay) {
-      _createOverlayEntries();
+      var created = _createOverlayEntries();
+      if (!created) {
+        // The target has not been laid out yet (e.g. showTooltip() was called
+        // from initState). Retry once after the current frame.
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted) return;
+        created = _tooltipEntry != null || _createOverlayEntries();
+      }
+      if (!created) {
+        // Nothing could be presented: release the caller without marking
+        // the tooltip as visible.
+        _controller.cancel();
+        return;
+      }
     } else {
       _portalController.show();
     }
 
     await _animationController.forward().whenComplete(_controller.complete);
+    if (!mounted) return;
 
     _showDurationTimer?.cancel();
     if (widget.animationConfig.showDuration != null) {
@@ -383,23 +460,30 @@ class _SuperTooltipState extends State<SuperTooltip>
     _showDurationTimer?.cancel();
 
     await _animationController.reverse().whenComplete(_controller.complete);
-    if (widget.useRootOverlay) {
-      _removeEntries();
-    } else if (_portalController.isShowing) {
+    if (!mounted) return;
+
+    // Remove whatever is presented, regardless of the current mode, so a
+    // mode switch while visible can never leave stale entries behind.
+    _removeEntries();
+    if (_portalController.isShowing) {
       _portalController.hide();
     }
   }
 
-  void _createOverlayEntries() {
+  /// Inserts the tooltip entries into the root overlay.
+  ///
+  /// Returns `false` when the target is not laid out yet and nothing was
+  /// inserted.
+  bool _createOverlayEntries() {
     final overlayState = Overlay.of(context, rootOverlay: true);
     final presentationData = _computePresentationData(
       context,
       rootOverlay: true,
     );
     if (presentationData == null) {
-      return;
+      return false;
     }
-    final animation = _buildTooltipAnimation();
+    final animation = _animation;
 
     _barrierEntry = _shouldShowBarrier
         ? _createBarrierEntry(animation, presentationData.touchThroughArea)
@@ -419,6 +503,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       if (_shouldShowBarrier) _barrierEntry!,
       _tooltipEntry!,
     ]);
+    return true;
   }
 
   OverlayEntry _createBarrierEntry(
@@ -444,13 +529,6 @@ class _SuperTooltipState extends State<SuperTooltip>
     );
   }
 
-  Animation<double> _buildTooltipAnimation() {
-    return CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.fastOutSlowIn,
-    );
-  }
-
   Widget _buildPortalOverlayChild(BuildContext context) {
     final presentationData = _computePresentationData(
       context,
@@ -460,7 +538,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       return const SizedBox.shrink();
     }
 
-    final animation = _buildTooltipAnimation();
+    final animation = _animation;
 
     return Stack(
       fit: StackFit.expand,
@@ -478,7 +556,7 @@ class _SuperTooltipState extends State<SuperTooltip>
     required bool rootOverlay,
   }) {
     final renderBox = context.findRenderObject() as RenderBox?;
-    if (renderBox == null || !renderBox.hasSize) {
+    if (renderBox == null || !renderBox.attached || !renderBox.hasSize) {
       return null;
     }
 
@@ -486,7 +564,15 @@ class _SuperTooltipState extends State<SuperTooltip>
     final overlay = overlayState.context.findRenderObject() as RenderBox?;
     final size = renderBox.size;
     final childGlobalRect = _globalRectForRenderBox(renderBox);
-    final centerTarget = renderBox.localToGlobal(size.center(Offset.zero));
+
+    // All positioning math (auto direction, constraints, layout delegate,
+    // bubble arrow) works in the overlay's coordinate space, because the
+    // layout is sized to the overlay. Converting relative to the overlay keeps
+    // nested overlays that don't start at the screen origin correct.
+    Offset toOverlay(Offset local) =>
+        renderBox.localToGlobal(local, ancestor: overlay);
+
+    final centerTarget = toOverlay(size.center(Offset.zero));
     final backgroundColor =
         widget.style.backgroundColor ?? Theme.of(context).cardColor;
     final touchThroughArea = _resolveTouchThroughArea(
@@ -499,7 +585,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       childSize: size,
       direction: anchorDirection,
     );
-    var target = renderBox.localToGlobal(anchorOffset);
+    var target = toOverlay(anchorOffset);
     var positionData = _calculatePosition(target, overlay);
 
     if (positionData.direction != anchorDirection) {
@@ -508,7 +594,7 @@ class _SuperTooltipState extends State<SuperTooltip>
         childSize: size,
         direction: anchorDirection,
       );
-      target = renderBox.localToGlobal(anchorOffset);
+      target = toOverlay(anchorOffset);
       positionData = _calculatePosition(target, overlay);
     }
 
@@ -536,7 +622,14 @@ class _SuperTooltipState extends State<SuperTooltip>
     required Rect childGlobalRect,
     required RenderBox? overlay,
   }) {
-    final globalRect = widget.touchThroughAreaBuilder?.call(childGlobalRect);
+    final builder = widget.touchThroughAreaBuilder;
+    if (builder == null) {
+      // Legacy API: the rect is already expressed in overlay coordinates.
+      // ignore: deprecated_member_use_from_same_package
+      return widget.touchThroughArea;
+    }
+
+    final globalRect = builder(childGlobalRect);
     if (globalRect == null) {
       return null;
     }
