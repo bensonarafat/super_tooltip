@@ -5,10 +5,10 @@ import 'package:super_tooltip/src/enums.dart';
 @immutable
 class ArrowConfiguration {
   const ArrowConfiguration(
-      {this.length = 20.0,
-      this.baseWidth = 20.0,
+      {this.length = 8.0,
+      this.baseWidth = 16.0,
       this.tipRadius = 0.0,
-      this.tipDistance = 2.0});
+      this.tipDistance = 4.0});
 
   final double length;
   final double baseWidth;
@@ -111,7 +111,6 @@ class PositionConfiguration {
     this.bottom,
     this.left,
     this.minimumOutsideMargin = 20.0,
-    this.verticalOffset = 0.0,
   });
 
   final TooltipDirection preferredDirection;
@@ -123,7 +122,6 @@ class PositionConfiguration {
   final double? bottom;
   final double? left;
   final double minimumOutsideMargin;
-  final double verticalOffset;
 
   PositionConfiguration copyWith({
     TooltipDirection? preferredDirection,
@@ -135,7 +133,6 @@ class PositionConfiguration {
     double? bottom,
     double? left,
     double? minimumOutsideMargin,
-    double? verticalOffset,
   }) {
     return PositionConfiguration(
       preferredDirection: preferredDirection ?? this.preferredDirection,
@@ -150,7 +147,6 @@ class PositionConfiguration {
       bottom: bottom ?? this.bottom,
       left: left ?? this.left,
       minimumOutsideMargin: minimumOutsideMargin ?? this.minimumOutsideMargin,
-      verticalOffset: verticalOffset ?? this.verticalOffset,
     );
   }
 }
