@@ -12,6 +12,7 @@ class _CustomStyledExampleState extends State<CustomStyledExample> {
   final _redController = SuperTooltipController();
   final _greenController = SuperTooltipController();
   final _blueController = SuperTooltipController();
+  final _gradientController = SuperTooltipController();
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +45,18 @@ class _CustomStyledExampleState extends State<CustomStyledExample> {
               message: 'This is an info tooltip with a border!',
               icon: Icons.info,
             ),
+            _buildStyledTooltip(
+              controller: _gradientController,
+              color: Colors.purple,
+              label: 'Gradient Style',
+              message: 'This tooltip uses a gradient background!',
+              icon: Icons.palette,
+              gradient: const LinearGradient(
+                colors: [Colors.purple, Colors.blue],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+            ),
           ],
         ),
       ),
@@ -56,6 +69,7 @@ class _CustomStyledExampleState extends State<CustomStyledExample> {
     required String label,
     required String message,
     required IconData icon,
+    Gradient? gradient,
   }) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -66,6 +80,7 @@ class _CustomStyledExampleState extends State<CustomStyledExample> {
           controller: controller,
           style: TooltipStyle(
             backgroundColor: color,
+            gradient: gradient,
             borderColor: color.withValues(alpha: 0.5),
             borderWidth: 3.0,
             borderRadius: 15.0,

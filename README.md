@@ -125,6 +125,28 @@ SuperTooltip(
 )
 ```
 
+#### Gradient Background
+
+Use `gradient` instead of a solid `backgroundColor`. When a gradient is set it
+takes precedence over `backgroundColor`:
+
+```dart
+SuperTooltip(
+  style: const TooltipStyle(
+    gradient: LinearGradient(
+      colors: [Colors.purple, Colors.blue],
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+    ),
+  ),
+  content: const Text(
+    'Gradient tooltip',
+    style: TextStyle(color: Colors.white),
+  ),
+  child: const Icon(Icons.palette),
+)
+```
+
 ### PositionConfiguration - Positioning
 
 Control where the tooltip appears:
@@ -178,6 +200,7 @@ SuperTooltip(
     type: CloseButtonType.inside, // or CloseButtonType.outside
     color: Colors.white,
     size: 24.0,
+    tooltip: "Close",
   ),
   // ...
 )
@@ -237,6 +260,30 @@ SuperTooltip(
   // ...
 )
 ```
+
+### Overlay Selection
+
+Control which `Overlay` receives the tooltip entries:
+
+```dart
+SuperTooltip(
+  useRootOverlay: true, // default: false (nearest Overlay)
+  content: const Text(
+    'I am shown in the root overlay.',
+    style: TextStyle(color: Colors.white),
+  ),
+  child: const Icon(Icons.layers),
+)
+```
+
+- `useRootOverlay: false` (default) - Insert into the nearest `Overlay` and follow the local route layering
+- `useRootOverlay: true` - Insert into the root/global `Overlay` and keep the tooltip above subsequently presented routes
+
+Use `true` when the tooltip must stay on top of everything, even routes pushed
+after it is shown. Keep the default `false` when the tooltip must stay scoped
+to a nested `Overlay`, such as a custom overlay region, embedded navigator, or
+route-based surfaces like dialogs or bottom sheets, so newly presented routes
+naturally cover the tooltip.
 
 ## 🎯 Common Use Cases
 
@@ -457,12 +504,13 @@ SuperTooltip(
 
 ### Touch-Through Areas
 
-Allow touches to pass through specific areas:
+Allow touches to pass through specific areas. The builder receives the target
+child's global rect and returns the final pass-through rect:
 
 ```dart
 SuperTooltip(
   controller: _controller,
-  touchThroughArea: Rect.fromLTWH(100, 100, 200, 100),
+  touchThroughAreaBuilder: (area) => area.inflate(12),
   touchThroughAreaShape: ClipAreaShape.rectangle,
   touchThroughAreaCornerRadius: 10.0,
   barrierConfig: const BarrierConfiguration(show: true),
@@ -470,6 +518,10 @@ SuperTooltip(
   child: const Icon(Icons.lightbulb),
 )
 ```
+
+> **Note:** The fixed `touchThroughArea: Rect` parameter is deprecated and will
+> be removed in 3.0.0. Migrate to `touchThroughAreaBuilder`, e.g.
+> `touchThroughAreaBuilder: (_) => Rect.fromLTWH(100, 100, 200, 100)`.
 
 ## 📱 Mobile-Specific Features
 
