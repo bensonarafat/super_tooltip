@@ -42,9 +42,9 @@ class _ComplexContentExampleState extends State<ComplexContentExample> {
                       child: const Icon(Icons.person, color: Colors.white),
                     ),
                     const SizedBox(width: 12),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
+                      children: const [
                         Text(
                           'John Doe',
                           style: TextStyle(
@@ -99,9 +99,9 @@ class _ComplexContentExampleState extends State<ComplexContentExample> {
               ),
               borderRadius: BorderRadius.circular(30),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
+              children: const [
                 Icon(Icons.info_outline, color: Colors.white),
                 SizedBox(width: 8),
                 Text(

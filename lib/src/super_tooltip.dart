@@ -185,6 +185,9 @@ class _SuperTooltipState extends State<SuperTooltip>
   Timer? _hideTimer;
   Timer? _showDurationTimer;
 
+  /// Entry animation of the enclosing route while a show is waiting for it.
+  Animation<double>? _pendingRouteAnimation;
+
   // Computed properties
   bool get _isNativeMobile =>
       !kIsWeb &&
@@ -320,6 +323,11 @@ class _SuperTooltipState extends State<SuperTooltip>
   @override
   void dispose() {
     _cancelAllTimers();
+    if (_pendingRouteAnimation != null) {
+      // Release the caller of a show that will never be presented.
+      _cancelPendingShow();
+      _controller.cancel();
+    }
     _removeAllTooltipPresentations();
     _controller.removeListener(_onControllerChanged);
     if (_ownsController) {
@@ -416,6 +424,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   Future<void> _showTooltip() async {
     widget.onShow?.call();
 
+    if (_pendingRouteAnimation != null) return;
     if (widget.useRootOverlay) {
       if (_tooltipEntry != null) return;
     } else if (_portalController.isShowing) {
@@ -423,6 +432,39 @@ class _SuperTooltipState extends State<SuperTooltip>
     }
 
     _showTimer?.cancel();
+
+    // The target is measured when the tooltip is presented. While the route is
+    // still animating in (e.g. a bottom sheet sliding up) that would measure a
+    // position the target is about to leave.
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (routeAnimation?.status == AnimationStatus.forward) {
+      _pendingRouteAnimation = routeAnimation!
+        ..addStatusListener(_onRouteAnimationStatusChanged);
+      return;
+    }
+
+    await _presentTooltip();
+  }
+
+  void _onRouteAnimationStatusChanged(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+
+    // Wait for the layout of the final animation frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingRouteAnimation == null) return;
+      _cancelPendingShow();
+      _presentTooltip();
+    });
+  }
+
+  void _cancelPendingShow() {
+    _pendingRouteAnimation?.removeStatusListener(
+      _onRouteAnimationStatusChanged,
+    );
+    _pendingRouteAnimation = null;
+  }
+
+  Future<void> _presentTooltip() async {
     if (widget.useRootOverlay) {
       var created = _createOverlayEntries();
       if (!created) {
@@ -458,6 +500,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   Future<void> _hideTooltip() async {
     widget.onHide?.call();
     _showDurationTimer?.cancel();
+    _cancelPendingShow();
 
     await _animationController.reverse().whenComplete(_controller.complete);
     if (!mounted) return;
