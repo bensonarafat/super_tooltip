@@ -181,9 +181,15 @@ class _SuperTooltipState extends State<SuperTooltip>
   OverlayEntry? _barrierEntry;
   OverlayEntry? _blurEntry;
 
+  /// What the root overlay entries currently show.
+  late _OverlayPresentationData _rootPresentationData;
+
   Timer? _showTimer;
   Timer? _hideTimer;
   Timer? _showDurationTimer;
+
+  /// Entry animation of the enclosing route while a show is waiting for it.
+  Animation<double>? _pendingRouteAnimation;
 
   // Computed properties
   bool get _isNativeMobile =>
@@ -254,6 +260,31 @@ class _SuperTooltipState extends State<SuperTooltip>
     _handleControllerUpdate(oldWidget);
     _handleAnimationUpdate(oldWidget);
     _handleOverlayModeUpdate(oldWidget);
+    _refreshRootOverlayEntries();
+  }
+
+  /// Rebuilds the root overlay entries of a visible tooltip, so that they pick
+  /// up the updated widget.
+  ///
+  /// The local [OverlayPortal] rebuilds together with this widget, but the root
+  /// entries have to be told to.
+  void _refreshRootOverlayEntries() {
+    if (_tooltipEntry == null) return;
+
+    // The overlay cannot be marked as needing build during the build phase.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tooltipEntry == null) return;
+      final presentationData = _computePresentationData(
+        context,
+        rootOverlay: true,
+      );
+      if (presentationData == null) return;
+
+      _rootPresentationData = presentationData;
+      _blurEntry?.markNeedsBuild();
+      _barrierEntry?.markNeedsBuild();
+      _tooltipEntry?.markNeedsBuild();
+    });
   }
 
   /// Moves a visible tooltip to the new presentation mode when
@@ -320,6 +351,11 @@ class _SuperTooltipState extends State<SuperTooltip>
   @override
   void dispose() {
     _cancelAllTimers();
+    if (_pendingRouteAnimation != null) {
+      // Release the caller of a show that will never be presented.
+      _cancelPendingShow();
+      _controller.cancel();
+    }
     _removeAllTooltipPresentations();
     _controller.removeListener(_onControllerChanged);
     if (_ownsController) {
@@ -416,6 +452,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   Future<void> _showTooltip() async {
     widget.onShow?.call();
 
+    if (_pendingRouteAnimation != null) return;
     if (widget.useRootOverlay) {
       if (_tooltipEntry != null) return;
     } else if (_portalController.isShowing) {
@@ -423,6 +460,39 @@ class _SuperTooltipState extends State<SuperTooltip>
     }
 
     _showTimer?.cancel();
+
+    // The target is measured when the tooltip is presented. While the route is
+    // still animating in (e.g. a bottom sheet sliding up) that would measure a
+    // position the target is about to leave.
+    final routeAnimation = ModalRoute.of(context)?.animation;
+    if (routeAnimation?.status == AnimationStatus.forward) {
+      _pendingRouteAnimation = routeAnimation!
+        ..addStatusListener(_onRouteAnimationStatusChanged);
+      return;
+    }
+
+    await _presentTooltip();
+  }
+
+  void _onRouteAnimationStatusChanged(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+
+    // Wait for the layout of the final animation frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _pendingRouteAnimation == null) return;
+      _cancelPendingShow();
+      _presentTooltip();
+    });
+  }
+
+  void _cancelPendingShow() {
+    _pendingRouteAnimation?.removeStatusListener(
+      _onRouteAnimationStatusChanged,
+    );
+    _pendingRouteAnimation = null;
+  }
+
+  Future<void> _presentTooltip() async {
     if (widget.useRootOverlay) {
       var created = _createOverlayEntries();
       if (!created) {
@@ -458,6 +528,7 @@ class _SuperTooltipState extends State<SuperTooltip>
   Future<void> _hideTooltip() async {
     widget.onHide?.call();
     _showDurationTimer?.cancel();
+    _cancelPendingShow();
 
     await _animationController.reverse().whenComplete(_controller.complete);
     if (!mounted) return;
@@ -483,20 +554,16 @@ class _SuperTooltipState extends State<SuperTooltip>
     if (presentationData == null) {
       return false;
     }
+    _rootPresentationData = presentationData;
     final animation = _animation;
 
-    _barrierEntry = _shouldShowBarrier
-        ? _createBarrierEntry(animation, presentationData.touchThroughArea)
-        : null;
+    _barrierEntry = _shouldShowBarrier ? _createBarrierEntry(animation) : null;
 
     _blurEntry = widget.barrierConfig.showBlur
         ? _createBlurEntry(animation)
         : null;
 
-    _tooltipEntry = _createTooltipEntry(
-      animation: animation,
-      presentationData: presentationData,
-    );
+    _tooltipEntry = _createTooltipEntry(animation);
 
     overlayState.insertAll([
       if (widget.barrierConfig.showBlur) _blurEntry!,
@@ -506,12 +573,10 @@ class _SuperTooltipState extends State<SuperTooltip>
     return true;
   }
 
-  OverlayEntry _createBarrierEntry(
-    Animation<double> animation,
-    Rect? clipRect,
-  ) {
+  OverlayEntry _createBarrierEntry(Animation<double> animation) {
     return OverlayEntry(
-      builder: (context) => _buildBarrierLayer(animation, clipRect),
+      builder: (context) =>
+          _buildBarrierLayer(animation, _rootPresentationData.touchThroughArea),
     );
   }
 
@@ -519,13 +584,10 @@ class _SuperTooltipState extends State<SuperTooltip>
     return OverlayEntry(builder: (context) => _buildBlurLayer(animation));
   }
 
-  OverlayEntry _createTooltipEntry({
-    required Animation<double> animation,
-    required _OverlayPresentationData presentationData,
-  }) {
+  OverlayEntry _createTooltipEntry(Animation<double> animation) {
     return OverlayEntry(
       builder: (context) =>
-          _buildTooltipLayer(animation: animation, data: presentationData),
+          _buildTooltipLayer(animation: animation, data: _rootPresentationData),
     );
   }
 
@@ -641,12 +703,14 @@ class _SuperTooltipState extends State<SuperTooltip>
     return globalRect.shift(-overlayOrigin);
   }
 
+  // Callbacks in the layers read [_controller] when they run instead of tearing
+  // off its methods, so that they never reach a controller that was replaced.
   Widget _buildBarrierLayer(Animation<double> animation, Rect? clipRect) {
     return FadeTransition(
       opacity: animation,
       child: GestureDetector(
         onTap: widget.interactionConfig.hideOnBarrierTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -742,7 +806,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.interactionConfig.hideOnTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -843,7 +907,7 @@ class _SuperTooltipState extends State<SuperTooltip>
               color: _effectiveCloseButtonColor,
             ),
           ),
-          onPressed: _controller.hideTooltip,
+          onPressed: () => _controller.hideTooltip(),
         ),
       ),
     );
