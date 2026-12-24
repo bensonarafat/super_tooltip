@@ -181,6 +181,9 @@ class _SuperTooltipState extends State<SuperTooltip>
   OverlayEntry? _barrierEntry;
   OverlayEntry? _blurEntry;
 
+  /// What the root overlay entries currently show.
+  late _OverlayPresentationData _rootPresentationData;
+
   Timer? _showTimer;
   Timer? _hideTimer;
   Timer? _showDurationTimer;
@@ -257,6 +260,31 @@ class _SuperTooltipState extends State<SuperTooltip>
     _handleControllerUpdate(oldWidget);
     _handleAnimationUpdate(oldWidget);
     _handleOverlayModeUpdate(oldWidget);
+    _refreshRootOverlayEntries();
+  }
+
+  /// Rebuilds the root overlay entries of a visible tooltip, so that they pick
+  /// up the updated widget.
+  ///
+  /// The local [OverlayPortal] rebuilds together with this widget, but the root
+  /// entries have to be told to.
+  void _refreshRootOverlayEntries() {
+    if (_tooltipEntry == null) return;
+
+    // The overlay cannot be marked as needing build during the build phase.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _tooltipEntry == null) return;
+      final presentationData = _computePresentationData(
+        context,
+        rootOverlay: true,
+      );
+      if (presentationData == null) return;
+
+      _rootPresentationData = presentationData;
+      _blurEntry?.markNeedsBuild();
+      _barrierEntry?.markNeedsBuild();
+      _tooltipEntry?.markNeedsBuild();
+    });
   }
 
   /// Moves a visible tooltip to the new presentation mode when
@@ -526,20 +554,16 @@ class _SuperTooltipState extends State<SuperTooltip>
     if (presentationData == null) {
       return false;
     }
+    _rootPresentationData = presentationData;
     final animation = _animation;
 
-    _barrierEntry = _shouldShowBarrier
-        ? _createBarrierEntry(animation, presentationData.touchThroughArea)
-        : null;
+    _barrierEntry = _shouldShowBarrier ? _createBarrierEntry(animation) : null;
 
     _blurEntry = widget.barrierConfig.showBlur
         ? _createBlurEntry(animation)
         : null;
 
-    _tooltipEntry = _createTooltipEntry(
-      animation: animation,
-      presentationData: presentationData,
-    );
+    _tooltipEntry = _createTooltipEntry(animation);
 
     overlayState.insertAll([
       if (widget.barrierConfig.showBlur) _blurEntry!,
@@ -549,12 +573,10 @@ class _SuperTooltipState extends State<SuperTooltip>
     return true;
   }
 
-  OverlayEntry _createBarrierEntry(
-    Animation<double> animation,
-    Rect? clipRect,
-  ) {
+  OverlayEntry _createBarrierEntry(Animation<double> animation) {
     return OverlayEntry(
-      builder: (context) => _buildBarrierLayer(animation, clipRect),
+      builder: (context) =>
+          _buildBarrierLayer(animation, _rootPresentationData.touchThroughArea),
     );
   }
 
@@ -562,13 +584,10 @@ class _SuperTooltipState extends State<SuperTooltip>
     return OverlayEntry(builder: (context) => _buildBlurLayer(animation));
   }
 
-  OverlayEntry _createTooltipEntry({
-    required Animation<double> animation,
-    required _OverlayPresentationData presentationData,
-  }) {
+  OverlayEntry _createTooltipEntry(Animation<double> animation) {
     return OverlayEntry(
       builder: (context) =>
-          _buildTooltipLayer(animation: animation, data: presentationData),
+          _buildTooltipLayer(animation: animation, data: _rootPresentationData),
     );
   }
 
@@ -684,12 +703,14 @@ class _SuperTooltipState extends State<SuperTooltip>
     return globalRect.shift(-overlayOrigin);
   }
 
+  // Callbacks in the layers read [_controller] when they run instead of tearing
+  // off its methods, so that they never reach a controller that was replaced.
   Widget _buildBarrierLayer(Animation<double> animation, Rect? clipRect) {
     return FadeTransition(
       opacity: animation,
       child: GestureDetector(
         onTap: widget.interactionConfig.hideOnBarrierTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -785,7 +806,7 @@ class _SuperTooltipState extends State<SuperTooltip>
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.interactionConfig.hideOnTap
-            ? _controller.hideTooltip
+            ? () => _controller.hideTooltip()
             : null,
         onVerticalDragUpdate: widget.interactionConfig.hideOnScroll
             ? (_) => _controller.hideTooltip()
@@ -881,7 +902,7 @@ class _SuperTooltipState extends State<SuperTooltip>
             size: _effectiveCloseButtonSize,
             color: _effectiveCloseButtonColor,
           ),
-          onPressed: _controller.hideTooltip,
+          onPressed: () => _controller.hideTooltip(),
           tooltip: widget.closeButtonConfig.tooltip,
         ),
       ),
