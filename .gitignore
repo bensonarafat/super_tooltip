@@ -17,3 +17,5 @@ example/android.iml
 # FVM Version Cache
 .fvm/
 .fvmrc
+build
+example/ios/Flutter/ephemeral/

@@ -16,6 +16,7 @@
 - Fix `showTooltip()` before the first layout marking the tooltip as visible without showing it
 - Fix `CurvedAnimation` leak and post-dispose work after show/hide animations
 - Fix `SuperTooltipController.complete()` throwing before any show/hide call
+- Fix hovering or long-pressing the close button throwing in debug mode when `CloseButtonConfiguration.tooltip` is set; the label is now only exposed to screen readers
 
 # [2.1.1] - 13.02.2016
 - Update README to use new update 
