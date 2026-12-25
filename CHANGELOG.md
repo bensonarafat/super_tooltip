@@ -1,3 +1,7 @@
+# [3.0.0] - Unreleased
+- **Breaking:** Migrate from `package:flutter/material.dart` to `package:material_ui`. The tooltip now reads its theme from `material_ui`; see "Migrating to 3.0.0" in the README if your app still uses `package:flutter/material.dart`
+- **Breaking:** Require Flutter 3.47.0 and Dart 3.13.0 or later
+
 # [2.1.2] - Unreleased
 - Add `gradient` support to `TooltipStyle` (takes precedence over `backgroundColor`)
 - Add `useRootOverlay` to choose between the nearest `Overlay` (default, `false`) and the root `Overlay` (`true`)
@@ -12,6 +16,7 @@
 - Fix `showTooltip()` before the first layout marking the tooltip as visible without showing it
 - Fix `CurvedAnimation` leak and post-dispose work after show/hide animations
 - Fix `SuperTooltipController.complete()` throwing before any show/hide call
+- Fix hovering or long-pressing the close button throwing in debug mode when `CloseButtonConfiguration.tooltip` is set; the label is now only exposed to screen readers
 
 # [2.1.1] - 13.02.2016
 - Update README to use new update 

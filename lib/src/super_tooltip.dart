@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'bubble_shape.dart';
 import 'enums.dart';
@@ -897,13 +897,17 @@ class _SuperTooltipState extends State<SuperTooltip>
           key: widget.closeButtonConfig.type == CloseButtonType.inside
               ? SuperTooltip.insideCloseButtonKey
               : SuperTooltip.outsideCloseButtonKey,
-          icon: Icon(
-            Icons.close_outlined,
-            size: _effectiveCloseButtonSize,
-            color: _effectiveCloseButtonColor,
+          // Not passed as IconButton.tooltip: that builds a Material Tooltip,
+          // which asserts when it opens below a CompositedTransformFollower.
+          icon: Semantics(
+            tooltip: widget.closeButtonConfig.tooltip,
+            child: Icon(
+              Icons.close_outlined,
+              size: _effectiveCloseButtonSize,
+              color: _effectiveCloseButtonColor,
+            ),
           ),
           onPressed: () => _controller.hideTooltip(),
-          tooltip: widget.closeButtonConfig.tooltip,
         ),
       ),
     );
